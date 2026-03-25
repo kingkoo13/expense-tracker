@@ -612,14 +612,18 @@ def import_expenses():
 @app.route("/admin/register", methods=['GET', 'POST'])
 def admin_register():
     """Register the first admin account."""
-    # Check if any admin exists
-    if find_admin_by_email('admin@example.com') or find_admin_by_email('admin'):
-        # Admins already exist, redirect to login
-        existing_admin = find_admin_by_email('admin@example.com')
-        if not existing_admin:
-            existing_admin = find_admin_by_email('admin')
-        if existing_admin:
+    # Check if any admin already exists
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute('SELECT COUNT(*) as count FROM admins')
+        admin_count = cursor.fetchone()['count']
+        db.close()
+
+        if admin_count > 0:
             return redirect(url_for('admin_login'))
+    except Exception:
+        pass  # If there's an error, continue with registration
 
     if request.method == 'POST':
         email = request.form.get('email', '').strip()
