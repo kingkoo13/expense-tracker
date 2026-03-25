@@ -1,0 +1,80 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block content %}
+<h1>Admin Dashboard</h1>
+
+<div class="stat-cards">
+    <div class="stat-card">
+        <h3>Total Users</h3>
+        <div class="value">{{ stats.total_users }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Total Expenses</h3>
+        <div class="value">{{ stats.total_expenses }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Total Amount Spent</h3>
+        <div class="value">₹{{ '{:,.2f}'.format(stats.total_amount) }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Avg Per User</h3>
+        <div class="value">{{ stats.avg_per_user }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Avg Expense Amount</h3>
+        <div class="value">₹{{ stats.avg_amount }}</div>
+    </div>
+</div>
+
+<h2 style="margin-top: 40px;">Expenses by Category</h2>
+<table class="admin-table">
+    <thead>
+        <tr>
+            <th>Category</th>
+            <th>Count</th>
+            <th>Total Amount</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for category, data in category_stats.items() %}
+        <tr>
+            <td>{{ category }}</td>
+            <td>{{ data.count }}</td>
+            <td>₹{{ '{:,.2f}'.format(data.total) }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<h2 style="margin-top: 40px;">Recent Activity</h2>
+<table class="admin-table">
+    <thead>
+        <tr>
+            <th>Time</th>
+            <th>User</th>
+            <th>Action</th>
+            <th>Details</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for log in recent_activity %}
+        <tr>
+            <td>{{ log.created_at[:16] }}</td>
+            <td>{{ log.user_name or 'System' }}</td>
+            <td><strong>{{ log.action }}</strong></td>
+            <td>{{ log.details or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="4" style="text-align: center; color: #999;">No activity yet</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<p style="text-align: center; margin-top: 30px;">
+    <a href="{{ url_for('admin_activity') }}" class="action-btn">View All Activity →</a>
+</p>
+{% endblock %}

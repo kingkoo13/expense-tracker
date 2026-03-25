@@ -1,0 +1,52 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Activity Logs{% endblock %}
+
+{% block content %}
+<h1>Activity Logs</h1>
+
+<table class="admin-table">
+    <thead>
+        <tr>
+            <th>Time</th>
+            <th>User</th>
+            <th>Action</th>
+            <th>Details</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for log in activity %}
+        <tr>
+            <td>{{ log.created_at }}</td>
+            <td>
+                {% if log.user_id %}
+                <a href="{{ url_for('admin_user_detail', user_id=log.user_id) }}" style="color: #667eea; text-decoration: none;">
+                    {{ log.user_name }}
+                </a>
+                {% else %}
+                System
+                {% endif %}
+            </td>
+            <td><strong>{{ log.action }}</strong></td>
+            <td>{{ log.details or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="4" style="text-align: center; color: #999; padding: 30px;">No activity logs</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<div style="margin-top: 20px; display: flex; gap: 10px; justify-content: center;">
+    {% if page > 1 %}
+    <a href="{{ url_for('admin_activity', page=page-1) }}" class="action-btn">← Previous</a>
+    {% endif %}
+
+    <span style="padding: 8px 20px; background: #f5f5f5; border-radius: 4px;">Page {{ page }}</span>
+
+    {% if has_next %}
+    <a href="{{ url_for('admin_activity', page=page+1) }}" class="action-btn">Next →</a>
+    {% endif %}
+</div>
+{% endblock %}

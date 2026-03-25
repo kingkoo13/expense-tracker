@@ -11,7 +11,11 @@ from database.db import (
     get_user_by_id, get_user_expenses, get_expense_summary,
     add_expense as db_add_expense, get_expense_by_id,
     update_expense as db_update_expense, delete_expense as db_delete_expense,
-    get_user_expenses_filtered, bulk_import_expenses
+    get_user_expenses_filtered, bulk_import_expenses,
+    create_admin, find_admin_by_email, verify_admin_password, get_admin_by_id,
+    get_all_users, get_all_expenses, delete_user,
+    log_activity, get_activity_logs, get_user_activity,
+    get_system_stats, get_expense_stats_by_category, get_expense_trend, get_db
 )
 
 app = Flask(__name__)
@@ -59,6 +63,16 @@ def login_required(f):
     def decorated_function(*args, **kwargs):
         if 'user_id' not in session:
             return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+def admin_required(f):
+    """Decorator to require admin to be logged in."""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'admin_id' not in session:
+            return redirect(url_for('admin_login'))
         return f(*args, **kwargs)
     return decorated_function
 
@@ -124,8 +138,9 @@ def register():
             if user_id is None:
                 error = 'Email already registered. Please sign in instead.'
             else:
-                # Registration successful, log them in
+                # Registration successful, log them in and log activity
                 session['user_id'] = user_id
+                log_activity(user_id, 'registered', f'User registered with email: {email}')
                 return redirect(url_for('profile'))
 
         return render_template('register.html', error=error)
@@ -150,6 +165,7 @@ def login():
         if error is None:
             # Login successful
             session['user_id'] = user['id']
+            log_activity(user['id'], 'login', f'User logged in from IP')
             return redirect(url_for('profile'))
 
         return render_template('login.html', error=error)
@@ -281,6 +297,7 @@ def add_expense():
         if error is None:
             expense_id = db_add_expense(user_id, amount, category, description, date)
             if expense_id:
+                log_activity(user_id, 'expense_added', f'Added {category} expense of {amount}')
                 return redirect(url_for('profile'))
             else:
                 error = 'Failed to save expense. Please try again.'
@@ -347,6 +364,7 @@ def edit_expense(id):
         if error is None:
             success = db_update_expense(id, user_id, amount, category, description, date)
             if success:
+                log_activity(user_id, 'expense_updated', f'Updated expense #{id}')
                 return redirect(url_for('profile'))
             else:
                 error = 'Failed to update expense. Please try again.'
@@ -364,6 +382,8 @@ def edit_expense(id):
 def delete_expense(id):
     user_id = session['user_id']
     success = db_delete_expense(id, user_id)
+    if success:
+        log_activity(user_id, 'expense_deleted', f'Deleted expense #{id}')
     return redirect(url_for('profile'))
 
 
@@ -559,6 +579,10 @@ def import_expenses():
             # Bulk import expenses
             result = bulk_import_expenses(user_id, expenses_to_import)
 
+            # Log the import action
+            log_activity(user_id, 'expenses_imported',
+                        f'Imported {result["success"]} expenses from file')
+
             # Prepare summary message
             summary = f"✓ Imported {result['success']} expenses"
             if result['duplicates'] > 0:
@@ -579,6 +603,263 @@ def import_expenses():
 
     # GET request - show import form
     return render_template('import.html')
+
+
+# ================================================================ #
+# ADMIN ROUTES                                                     #
+# ================================================================ #
+
+@app.route("/admin/register", methods=['GET', 'POST'])
+def admin_register():
+    """Register the first admin account."""
+    # Check if any admin exists
+    if find_admin_by_email('admin@example.com') or find_admin_by_email('admin'):
+        # Admins already exist, redirect to login
+        existing_admin = find_admin_by_email('admin@example.com')
+        if not existing_admin:
+            existing_admin = find_admin_by_email('admin')
+        if existing_admin:
+            return redirect(url_for('admin_login'))
+
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip()
+        password = request.form.get('password', '')
+
+        error = None
+        if not email:
+            error = 'Email is required.'
+        elif not password:
+            error = 'Password is required.'
+        elif len(password) < 8:
+            error = 'Password must be at least 8 characters.'
+
+        if error is None:
+            admin_id = create_admin(email, password)
+            if admin_id:
+                session['admin_id'] = admin_id
+                return redirect(url_for('admin_dashboard'))
+            else:
+                error = 'Admin with this email already exists.'
+
+        return render_template('admin/register.html', error=error)
+
+    return render_template('admin/register.html')
+
+
+@app.route("/admin/login", methods=['GET', 'POST'])
+def admin_login():
+    """Admin login page."""
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip()
+        password = request.form.get('password', '')
+
+        error = None
+        admin = find_admin_by_email(email)
+
+        if admin is None:
+            error = 'Admin email not found.'
+        elif not verify_admin_password(admin['password_hash'], password):
+            error = 'Incorrect password.'
+
+        if error is None:
+            session['admin_id'] = admin['id']
+            return redirect(url_for('admin_dashboard'))
+
+        return render_template('admin/login.html', error=error)
+
+    return render_template('admin/login.html')
+
+
+@app.route("/admin/logout")
+def admin_logout():
+    """Logout admin and clear session."""
+    session.clear()
+    return redirect(url_for('landing'))
+
+
+@app.route("/admin")
+@admin_required
+def admin_dashboard():
+    """Admin dashboard with system statistics."""
+    stats = get_system_stats()
+    category_stats = get_expense_stats_by_category()
+    recent_activity = get_activity_logs(limit=10)
+
+    return render_template('admin/dashboard.html',
+                         stats=stats,
+                         category_stats=category_stats,
+                         recent_activity=recent_activity)
+
+
+@app.route("/admin/users")
+@admin_required
+def admin_users():
+    """List all users."""
+    search = request.args.get('search', '').strip()
+    users = get_all_users()
+
+    # Filter users if search term provided
+    if search:
+        users = [u for u in users if search.lower() in u['name'].lower() or search.lower() in u['email'].lower()]
+
+    return render_template('admin/users.html', users=users, search=search)
+
+
+@app.route("/admin/users/<int:user_id>")
+@admin_required
+def admin_user_detail(user_id):
+    """View user details and activity."""
+    user = get_user_by_id(user_id)
+    if not user:
+        return redirect(url_for('admin_users'))
+
+    expenses = get_user_expenses(user_id)
+    activity = get_user_activity(user_id, limit=20)
+    summary = get_expense_summary(user_id)
+
+    return render_template('admin/user_detail.html',
+                         user=user,
+                         expenses=expenses,
+                         activity=activity,
+                         summary=summary)
+
+
+@app.route("/admin/users/<int:user_id>/edit", methods=['POST'])
+@admin_required
+def admin_edit_user(user_id):
+    """Edit user information."""
+    user = get_user_by_id(user_id)
+    if not user:
+        return redirect(url_for('admin_users'))
+
+    name = request.form.get('name', '').strip()
+    error = None
+
+    if not name:
+        error = 'Name is required.'
+
+    if not error:
+        # Update user in database
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute('UPDATE users SET name = ? WHERE id = ?', (name, user_id))
+        db.commit()
+        db.close()
+
+    return redirect(url_for('admin_user_detail', user_id=user_id))
+
+
+@app.route("/admin/users/<int:user_id>/delete", methods=['POST'])
+@admin_required
+def admin_delete_user(user_id):
+    """Delete a user and all their data."""
+    user = get_user_by_id(user_id)
+    if user:
+        delete_user(user_id)
+
+    return redirect(url_for('admin_users'))
+
+
+@app.route("/admin/expenses")
+@admin_required
+def admin_expenses():
+    """View all expenses with filtering."""
+    category = request.args.get('category', '').strip() or None
+    expenses = get_all_expenses()
+
+    # Filter by category if provided
+    if category:
+        valid_categories = ['Bills', 'Food', 'Health', 'Transport']
+        if category in valid_categories:
+            expenses = [e for e in expenses if e['category'] == category]
+        else:
+            category = None
+
+    return render_template('admin/expenses.html',
+                         expenses=expenses,
+                         filter_category=category)
+
+
+@app.route("/admin/expenses/<int:id>/delete", methods=['POST'])
+@admin_required
+def admin_delete_expense(id):
+    """Delete an expense."""
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('DELETE FROM expenses WHERE id = ?', (id,))
+    db.commit()
+    db.close()
+
+    return redirect(url_for('admin_expenses'))
+
+
+@app.route("/admin/activity")
+@admin_required
+def admin_activity():
+    """View activity logs."""
+    page = request.args.get('page', 1, type=int)
+    limit = 50
+    offset = (page - 1) * limit
+
+    activity = get_activity_logs(limit=limit + 1)
+    has_next = len(activity) > limit
+    if has_next:
+        activity = activity[:limit]
+
+    return render_template('admin/activity.html',
+                         activity=activity,
+                         page=page,
+                         has_next=has_next)
+
+
+@app.route("/admin/export")
+@admin_required
+def admin_export():
+    """Export data as CSV."""
+    format_type = request.args.get('format', 'csv')
+
+    if format_type == 'csv':
+        # Get all data
+        users = get_all_users()
+        expenses = get_all_expenses()
+
+        # Create CSV content
+        output = StringIO()
+        writer = csv.writer(output)
+
+        # Write users section
+        writer.writerow(['USERS'])
+        writer.writerow(['ID', 'Name', 'Email', 'Created At', 'Expense Count'])
+        for user in users:
+            writer.writerow([
+                user['id'],
+                user['name'],
+                user['email'],
+                user['created_at'],
+                user['expense_count']
+            ])
+
+        writer.writerow([])
+        writer.writerow(['EXPENSES'])
+        writer.writerow(['ID', 'User', 'Email', 'Amount', 'Category', 'Description', 'Date'])
+        for expense in expenses:
+            writer.writerow([
+                expense['id'],
+                expense['user_name'],
+                expense['user_email'],
+                expense['amount'],
+                expense['category'],
+                expense['description'],
+                expense['date']
+            ])
+
+        response_content = output.getvalue()
+        return response_content, 200, {
+            'Content-Type': 'text/csv',
+            'Content-Disposition': 'attachment; filename=expense-tracker-export.csv'
+        }
+
+    return render_template('admin/export.html')
 
 
 if __name__ == "__main__":

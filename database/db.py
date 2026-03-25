@@ -35,6 +35,8 @@ def init_db():
     Tables created:
     - users: stores user accounts with email and hashed passwords
     - expenses: stores expense records linked to users
+    - admins: stores admin accounts with email and hashed passwords
+    - activity_logs: tracks user actions for audit trail
     """
     db = get_db()
     cursor = db.cursor()
@@ -59,6 +61,28 @@ def init_db():
             category TEXT NOT NULL,
             description TEXT,
             date DATE NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        )
+    ''')
+
+    # Create admins table
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS admins (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+
+    # Create activity_logs table
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS activity_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            action TEXT NOT NULL,
+            details TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (user_id) REFERENCES users(id)
         )
@@ -568,3 +592,342 @@ def bulk_import_expenses(user_id, expenses_list):
     db.commit()
     db.close()
     return stats
+
+
+# ================================================================ #
+# ADMIN FUNCTIONS                                                   #
+# ================================================================ #
+
+def create_admin(email, password):
+    """
+    Create a new admin account with hashed password.
+
+    Args:
+        email: Admin email (must be unique)
+        password: Admin password (will be hashed)
+
+    Returns:
+        Admin ID (int) if success, None if email already exists
+    """
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        password_hash = generate_password_hash(password)
+        cursor.execute('''
+            INSERT INTO admins (email, password_hash)
+            VALUES (?, ?)
+        ''', (email, password_hash))
+        db.commit()
+        admin_id = cursor.lastrowid
+        db.close()
+        return admin_id
+    except sqlite3.IntegrityError:
+        return None
+
+
+def find_admin_by_email(email):
+    """
+    Find an admin by email address.
+
+    Args:
+        email: Admin email to search for
+
+    Returns:
+        Admin dict (with id, email, password_hash) or None if not found
+    """
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('SELECT * FROM admins WHERE email = ?', (email,))
+    admin = cursor.fetchone()
+    db.close()
+    return dict(admin) if admin else None
+
+
+def get_admin_by_id(admin_id):
+    """
+    Get an admin by ID.
+
+    Args:
+        admin_id: The admin's ID
+
+    Returns:
+        Admin dict or None if not found
+    """
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('SELECT id, email, created_at FROM admins WHERE id = ?', (admin_id,))
+    admin = cursor.fetchone()
+    db.close()
+    return dict(admin) if admin else None
+
+
+def verify_admin_password(password_hash, password):
+    """
+    Verify a plain text password against a stored admin hash.
+
+    Args:
+        password_hash: The hash stored in database
+        password: Plain text password to verify
+
+    Returns:
+        True if password matches, False otherwise
+    """
+    return check_password_hash(password_hash, password)
+
+
+def get_all_users():
+    """
+    Get all users with their expense counts.
+
+    Returns:
+        List of user dicts with additional field: expense_count
+    """
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('''
+        SELECT u.id, u.name, u.email, u.created_at, COUNT(e.id) as expense_count
+        FROM users u
+        LEFT JOIN expenses e ON u.id = e.user_id
+        GROUP BY u.id
+        ORDER BY u.created_at DESC
+    ''')
+    users = cursor.fetchall()
+    db.close()
+    return [dict(user) for user in users]
+
+
+def get_all_expenses():
+    """
+    Get all expenses across all users with user info.
+
+    Returns:
+        List of expense dicts with user_name and user_email
+    """
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('''
+        SELECT e.id, e.user_id, e.amount, e.category, e.description, e.date, e.created_at,
+               u.name as user_name, u.email as user_email
+        FROM expenses e
+        JOIN users u ON e.user_id = u.id
+        ORDER BY e.date DESC
+    ''')
+    expenses = cursor.fetchall()
+    db.close()
+    return [dict(expense) for expense in expenses]
+
+
+def delete_user(user_id):
+    """
+    Delete a user and all their associated data.
+
+    Args:
+        user_id: The user's ID to delete
+
+    Returns:
+        True if deleted successfully, False otherwise
+    """
+    try:
+        db = get_db()
+        cursor = db.cursor()
+
+        # Delete expenses first (due to foreign key)
+        cursor.execute('DELETE FROM expenses WHERE user_id = ?', (user_id,))
+
+        # Delete activity logs
+        cursor.execute('DELETE FROM activity_logs WHERE user_id = ?', (user_id,))
+
+        # Delete user
+        cursor.execute('DELETE FROM users WHERE id = ?', (user_id,))
+
+        db.commit()
+        db.close()
+        return True
+    except Exception:
+        return False
+
+
+# ================================================================ #
+# ACTIVITY LOGGING FUNCTIONS                                        #
+# ================================================================ #
+
+def log_activity(user_id, action, details=None):
+    """
+    Log a user activity for audit trail.
+
+    Args:
+        user_id: The user's ID
+        action: Action name (e.g., "expense_added", "expense_deleted", "login")
+        details: Optional additional details about the action
+
+    Returns:
+        Log ID if successful, None if failed
+    """
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute('''
+            INSERT INTO activity_logs (user_id, action, details)
+            VALUES (?, ?, ?)
+        ''', (user_id, action, details))
+        db.commit()
+        log_id = cursor.lastrowid
+        db.close()
+        return log_id
+    except Exception:
+        return None
+
+
+def get_activity_logs(limit=100):
+    """
+    Get recent activity logs across all users.
+
+    Args:
+        limit: Maximum number of logs to return
+
+    Returns:
+        List of activity log dicts with user_name
+    """
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('''
+        SELECT al.id, al.user_id, al.action, al.details, al.created_at, u.name as user_name
+        FROM activity_logs al
+        LEFT JOIN users u ON al.user_id = u.id
+        ORDER BY al.created_at DESC
+        LIMIT ?
+    ''', (limit,))
+    logs = cursor.fetchall()
+    db.close()
+    return [dict(log) for log in logs]
+
+
+def get_user_activity(user_id, limit=50):
+    """
+    Get activity logs for a specific user.
+
+    Args:
+        user_id: The user's ID
+        limit: Maximum number of logs to return
+
+    Returns:
+        List of activity log dicts
+    """
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('''
+        SELECT id, user_id, action, details, created_at
+        FROM activity_logs
+        WHERE user_id = ?
+        ORDER BY created_at DESC
+        LIMIT ?
+    ''', (user_id, limit))
+    logs = cursor.fetchall()
+    db.close()
+    return [dict(log) for log in logs]
+
+
+# ================================================================ #
+# ANALYTICS FUNCTIONS                                               #
+# ================================================================ #
+
+def get_system_stats():
+    """
+    Get system-wide statistics.
+
+    Returns:
+        Dict with keys:
+        - total_users: Number of registered users
+        - total_expenses: Total number of expenses
+        - total_amount: Total amount spent
+        - avg_per_user: Average expenses per user
+        - avg_amount: Average expense amount
+    """
+    db = get_db()
+    cursor = db.cursor()
+
+    # Get user count
+    cursor.execute('SELECT COUNT(*) as count FROM users')
+    total_users = cursor.fetchone()['count']
+
+    # Get expense stats
+    cursor.execute('''
+        SELECT COUNT(*) as count, COALESCE(SUM(amount), 0) as total
+        FROM expenses
+    ''')
+    result = dict(cursor.fetchone())
+    total_expenses = result['count']
+    total_amount = result['total']
+
+    avg_per_user = total_expenses / total_users if total_users > 0 else 0
+    avg_amount = total_amount / total_expenses if total_expenses > 0 else 0
+
+    db.close()
+
+    return {
+        'total_users': total_users,
+        'total_expenses': total_expenses,
+        'total_amount': round(float(total_amount), 2),
+        'avg_per_user': round(avg_per_user, 2),
+        'avg_amount': round(avg_amount, 2)
+    }
+
+
+def get_expense_stats_by_category():
+    """
+    Get expense statistics grouped by category across all users.
+
+    Returns:
+        Dict with category -> {'count': int, 'total': float}
+    """
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('''
+        SELECT category, COUNT(*) as count, SUM(amount) as total
+        FROM expenses
+        GROUP BY category
+        ORDER BY total DESC
+    ''')
+    results = cursor.fetchall()
+    db.close()
+
+    stats = {}
+    for row in results:
+        row_dict = dict(row)
+        stats[row_dict['category']] = {
+            'count': row_dict['count'],
+            'total': round(float(row_dict['total']), 2)
+        }
+    return stats
+
+
+def get_expense_trend(days=30):
+    """
+    Get daily expense totals for the last N days.
+
+    Args:
+        days: Number of days to look back
+
+    Returns:
+        List of dicts with keys: date, count, total
+    """
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('''
+        SELECT date, COUNT(*) as count, SUM(amount) as total
+        FROM expenses
+        WHERE date >= date('now', '-' || ? || ' days')
+        GROUP BY date
+        ORDER BY date DESC
+    ''', (days,))
+    results = cursor.fetchall()
+    db.close()
+
+    return [
+        {
+            'date': row['date'],
+            'count': row['count'],
+            'total': round(float(row['total']), 2)
+        }
+        for row in results
+    ]

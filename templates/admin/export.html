@@ -1,0 +1,36 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Export Data{% endblock %}
+
+{% block content %}
+<h1>Export Data</h1>
+
+<div style="max-width: 600px; margin: 40px auto;">
+    <div style="background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+        <h2>Download System Data</h2>
+        <p style="color: #666; line-height: 1.6;">
+            Export all users and expenses data from the system. This will generate a CSV file containing:
+        </p>
+        <ul style="color: #666; line-height: 1.8;">
+            <li><strong>Users:</strong> ID, Name, Email, Created Date, Expense Count</li>
+            <li><strong>Expenses:</strong> ID, User, Email, Amount, Category, Description, Date</li>
+        </ul>
+
+        <div style="margin-top: 30px; display: flex; gap: 15px;">
+            <a href="{{ url_for('admin_export', format='csv') }}" class="action-btn" style="flex: 1; text-align: center; padding: 15px; font-size: 16px;">
+                📥 Download as CSV
+            </a>
+        </div>
+
+        <div style="margin-top: 30px; padding: 20px; background: #f5f5f5; border-radius: 4px; border-left: 4px solid #667eea;">
+            <h3 style="margin-top: 0;">What's Included?</h3>
+            <ul style="color: #666; margin: 10px 0; padding-left: 20px;">
+                <li>All registered users and their profile information</li>
+                <li>All expenses from all users with complete details</li>
+                <li>Expense categorization and amounts</li>
+                <li>Timestamps and transaction dates</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "admin/base.html" %}
+
+{% block title %}All Expenses{% endblock %}
+
+{% block content %}
+<h1>All Expenses</h1>
+
+<div class="search-form">
+    <form method="GET" style="width: 100%; display: flex; gap: 10px;">
+        <select name="category" style="flex: 1; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px;">
+            <option value="">All Categories</option>
+            <option value="Bills" {% if filter_category == 'Bills' %}selected{% endif %}>Bills</option>
+            <option value="Food" {% if filter_category == 'Food' %}selected{% endif %}>Food</option>
+            <option value="Health" {% if filter_category == 'Health' %}selected{% endif %}>Health</option>
+            <option value="Transport" {% if filter_category == 'Transport' %}selected{% endif %}>Transport</option>
+        </select>
+        <button type="submit">Filter</button>
+        {% if filter_category %}
+        <a href="{{ url_for('admin_expenses') }}" style="padding: 8px 20px; background: #6c757d; color: white; text-decoration: none; border-radius: 4px;">Clear</a>
+        {% endif %}
+    </form>
+</div>
+
+<table class="admin-table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>User</th>
+            <th>Date</th>
+            <th>Category</th>
+            <th>Description</th>
+            <th>Amount</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for expense in expenses %}
+        <tr>
+            <td>#{{ expense.id }}</td>
+            <td>
+                <a href="{{ url_for('admin_user_detail', user_id=expense.user_id) }}" style="color: #667eea; text-decoration: none;">
+                    {{ expense.user_name }}
+                </a>
+            </td>
+            <td>{{ expense.date }}</td>
+            <td>{{ expense.category }}</td>
+            <td>{{ expense.description or '-' }}</td>
+            <td>₹{{ '{:,.2f}'.format(expense.amount) }}</td>
+            <td>
+                <form method="POST" action="{{ url_for('admin_delete_expense', id=expense.id) }}" style="display: inline; margin: 0;" onsubmit="return confirm('Delete this expense?');">
+                    <button type="submit" class="action-btn danger">Delete</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="7" style="text-align: center; color: #999; padding: 30px;">No expenses found</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<p style="margin-top: 20px;">
+    <strong>Total Expenses:</strong> {{ expenses|length }}
+</p>
+{% endblock %}
