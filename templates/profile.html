@@ -1,0 +1,562 @@
+{% extends "base.html" %}
+
+{% block title %}Profile — Spendly{% endblock %}
+
+{% block content %}
+
+<section class="profile-section">
+    <div class="profile-container">
+
+        <!-- User Info Card -->
+        <div class="profile-header">
+            <div class="profile-info">
+                <h1 class="profile-title">Welcome, {{ user.name }}!</h1>
+                <div class="profile-details">
+                    <p><strong>Email:</strong> {{ user.email }}</p>
+                    <p><strong>Member since:</strong> {{ user.created_at[:10] }}</p>
+                </div>
+            </div>
+            <a href="{{ url_for('logout') }}" class="btn-primary">Logout</a>
+        </div>
+
+        <!-- Filter Form -->
+        <div class="filter-section">
+            <h2 class="section-title">Filter Expenses</h2>
+            <form method="GET" action="{{ url_for('profile') }}" class="filter-form">
+                <div class="filter-group">
+                    <label for="category">Category:</label>
+                    <select id="category" name="category" class="filter-input">
+                        <option value="">All Categories</option>
+                        <option value="Bills" {% if filter_category == 'Bills' %}selected{% endif %}>Bills</option>
+                        <option value="Food" {% if filter_category == 'Food' %}selected{% endif %}>Food</option>
+                        <option value="Health" {% if filter_category == 'Health' %}selected{% endif %}>Health</option>
+                        <option value="Transport" {% if filter_category == 'Transport' %}selected{% endif %}>Transport</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label>Date Range:</label>
+                    <div class="filter-radio-group">
+                        <label class="radio-label">
+                            <input type="radio" name="date_range" value="all"
+                                   {% if filter_date_range == 'all' or not filter_date_range %}checked{% endif %}>
+                            All Time
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="date_range" value="this_month"
+                                   {% if filter_date_range == 'this_month' %}checked{% endif %}>
+                            This Month
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="date_range" value="last_3_months"
+                                   {% if filter_date_range == 'last_3_months' %}checked{% endif %}>
+                            Last 3 Months
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="date_range" value="custom"
+                                   {% if filter_date_range == 'custom' %}checked{% endif %}>
+                            Custom Range
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Custom Date Inputs -->
+                <div id="custom-date-inputs" class="custom-date-inputs"
+                     style="display: {% if filter_date_range == 'custom' %}block{% else %}none{% endif %};">
+                    <div class="filter-group">
+                        <label for="start_date">Start Date:</label>
+                        <input type="date" id="start_date" name="start_date" class="filter-input"
+                               value="{{ filter_start_date }}">
+                    </div>
+                    <div class="filter-group">
+                        <label for="end_date">End Date:</label>
+                        <input type="date" id="end_date" name="end_date" class="filter-input"
+                               value="{{ filter_end_date }}">
+                    </div>
+                </div>
+
+                <div class="filter-actions">
+                    <button type="submit" class="btn-primary">Apply Filters</button>
+                    <a href="{{ url_for('profile') }}" class="btn-reset">Clear Filters</a>
+                </div>
+            </form>
+        </div>
+
+        <!-- Summary Cards -->
+        {% if summary %}
+        <div class="summary-section">
+            <h2 class="section-title">Spending Summary</h2>
+            <div class="summary-cards">
+                <div class="summary-total">
+                    <div class="summary-label">Total Spent</div>
+                    <div class="summary-amount">₹{{ '{:,.2f}'.format(total_spent) }}</div>
+                </div>
+                {% for category, amount in summary.items() | sort %}
+                <div class="summary-card">
+                    <div class="summary-label">{{ category }}</div>
+                    <div class="summary-amount">₹{{ '{:,.2f}'.format(amount) }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Add Expense Button -->
+        <div class="action-buttons">
+            <a href="{{ url_for('add_expense') }}" class="btn-primary">+ Add Expense</a>
+            <a href="{{ url_for('import_expenses') }}" class="btn-secondary">Import from Paytm</a>
+        </div>
+
+        <!-- Expenses List -->
+        <div class="expenses-section">
+            <h2 class="section-title">Your Expenses</h2>
+
+            {% if expenses %}
+            <div class="expenses-table-wrapper">
+                <table class="expenses-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Category</th>
+                            <th>Amount</th>
+                            <th>Description</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for expense in expenses %}
+                        <tr>
+                            <td>{{ expense.date }}</td>
+                            <td><span class="category-badge">{{ expense.category }}</span></td>
+                            <td class="amount">₹{{ '{:,.2f}'.format(expense.amount) }}</td>
+                            <td class="description">{{ expense.description or '—' }}</td>
+                            <td class="actions">
+                                <a href="{{ url_for('edit_expense', id=expense.id) }}" class="action-link">Edit</a>
+                                <form method="POST" action="{{ url_for('delete_expense', id=expense.id) }}" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this expense?');">
+                                    <button type="submit" class="action-link danger" style="background: none; border: none; padding: 0; cursor: pointer; color: var(--danger); font-size: 0.85rem; font-weight: 500; text-decoration: none; border-bottom: 1px solid transparent; transition: border-color 0.2s;">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <p>No expenses yet. Start tracking your spending!</p>
+                <a href="{{ url_for('add_expense') }}" class="btn-primary">Add your first expense</a>
+            </div>
+            {% endif %}
+        </div>
+
+    </div>
+</section>
+
+{% endblock %}
+
+{% block head %}
+<style>
+    .profile-section {
+        padding: 3rem 2rem;
+        max-width: var(--max-width);
+        margin: 0 auto;
+    }
+
+    .profile-container {
+        display: flex;
+        flex-direction: column;
+        gap: 2.5rem;
+    }
+
+    /* Profile Header */
+    .profile-header {
+        background: var(--paper-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 2rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 2rem;
+    }
+
+    .profile-info {
+        flex: 1;
+    }
+
+    .profile-title {
+        font-family: var(--font-display);
+        font-size: 2rem;
+        color: var(--ink);
+        margin-bottom: 1rem;
+    }
+
+    .profile-details {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        color: var(--ink-muted);
+        font-size: 0.95rem;
+    }
+
+    .profile-details p {
+        margin: 0;
+    }
+
+    /* Filter Section */
+    .filter-section {
+        background: var(--paper-warm);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 1.5rem;
+        margin-bottom: 2rem;
+    }
+
+    .filter-form {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+
+    .filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .filter-group label {
+        font-weight: 500;
+        color: var(--ink);
+        font-size: 0.95rem;
+    }
+
+    .filter-input {
+        padding: 0.65rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        font-family: var(--font-body);
+        font-size: 0.95rem;
+        background: var(--paper);
+        color: var(--ink);
+    }
+
+    .filter-input:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-light);
+    }
+
+    .filter-radio-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .radio-label {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        cursor: pointer;
+        font-size: 0.95rem;
+        color: var(--ink);
+    }
+
+    .radio-label input[type="radio"] {
+        cursor: pointer;
+        width: 18px;
+        height: 18px;
+    }
+
+    .custom-date-inputs {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding: 1rem;
+        background: rgba(0, 0, 0, 0.02);
+        border-radius: var(--radius-sm);
+        border-left: 3px solid var(--accent);
+    }
+
+    .custom-date-inputs .filter-group {
+        margin: 0;
+    }
+
+    .filter-actions {
+        display: flex;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+
+    .btn-reset {
+        padding: 0.65rem 1.5rem;
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius-sm);
+        font-family: var(--font-body);
+        font-size: 0.9rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+        transition: all 0.2s;
+    }
+
+    .btn-reset:hover {
+        background: var(--accent-light);
+    }
+
+    /* Summary Cards */
+    .summary-section {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+
+    .section-title {
+        font-family: var(--font-display);
+        font-size: 1.5rem;
+        color: var(--ink);
+        margin: 0;
+    }
+
+    .summary-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1.5rem;
+    }
+
+    .summary-card,
+    .summary-total {
+        background: var(--paper-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 1.5rem;
+        text-align: center;
+    }
+
+    .summary-total {
+        background: linear-gradient(135deg, var(--accent-light), var(--paper-card));
+        border-color: var(--accent);
+    }
+
+    .summary-label {
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--ink-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 0.75rem;
+    }
+
+    .summary-amount {
+        font-family: var(--font-display);
+        font-size: 1.75rem;
+        color: var(--accent);
+        font-weight: 700;
+    }
+
+    .summary-total .summary-amount {
+        color: var(--ink);
+    }
+
+    /* Action Buttons */
+    .action-buttons {
+        display: flex;
+        gap: 1rem;
+    }
+
+    .action-buttons .btn-primary {
+        align-self: flex-start;
+    }
+
+    .action-buttons .btn-secondary {
+        align-self: flex-start;
+        padding: 0.65rem 1.5rem;
+        background: transparent;
+        color: var(--accent);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius-sm);
+        font-family: var(--font-body);
+        font-size: 0.9rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+        transition: all 0.2s;
+    }
+
+    .action-buttons .btn-secondary:hover {
+        background: var(--accent-light);
+    }
+
+    /* Expenses Section */
+    .expenses-section {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+
+    /* Table */
+    .expenses-table-wrapper {
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--paper-card);
+    }
+
+    .expenses-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.95rem;
+    }
+
+    .expenses-table th {
+        background: var(--paper-warm);
+        color: var(--ink-soft);
+        font-weight: 600;
+        text-align: left;
+        padding: 1rem;
+        border-bottom: 2px solid var(--border);
+        white-space: nowrap;
+    }
+
+    .expenses-table td {
+        padding: 1rem;
+        border-bottom: 1px solid var(--border-soft);
+        color: var(--ink);
+    }
+
+    .expenses-table tbody tr:hover {
+        background: var(--paper-warm);
+    }
+
+    .expenses-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .category-badge {
+        display: inline-block;
+        background: var(--accent-light);
+        color: var(--accent);
+        padding: 0.3rem 0.7rem;
+        border-radius: var(--radius-sm);
+        font-size: 0.8rem;
+        font-weight: 500;
+    }
+
+    .amount {
+        font-weight: 600;
+        color: var(--accent);
+    }
+
+    .description {
+        color: var(--ink-muted);
+        max-width: 250px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .actions {
+        display: flex;
+        gap: 1rem;
+        white-space: nowrap;
+    }
+
+    .action-link {
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--accent);
+        text-decoration: none;
+        border-bottom: 1px solid transparent;
+        transition: border-color 0.2s;
+    }
+
+    .action-link:hover {
+        border-bottom-color: var(--accent);
+    }
+
+    .action-link.danger {
+        color: var(--danger);
+    }
+
+    .action-link.danger:hover {
+        border-bottom-color: var(--danger);
+    }
+
+    /* Empty State */
+    .empty-state {
+        text-align: center;
+        padding: 3rem 2rem;
+        color: var(--ink-muted);
+    }
+
+    .empty-state p {
+        margin-bottom: 1.5rem;
+        font-size: 1.05rem;
+    }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+        .profile-header {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .profile-header .btn-primary {
+            align-self: flex-end;
+        }
+
+        .summary-cards {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .expenses-table {
+            font-size: 0.85rem;
+        }
+
+        .expenses-table th,
+        .expenses-table td {
+            padding: 0.75rem 0.5rem;
+        }
+
+        .description {
+            max-width: 150px;
+        }
+    }
+
+    @media (max-width: 600px) {
+        .profile-section {
+            padding: 2rem 1rem;
+        }
+
+        .profile-title {
+            font-size: 1.5rem;
+        }
+
+        .summary-cards {
+            grid-template-columns: 1fr;
+        }
+
+        .expenses-table {
+            font-size: 0.8rem;
+        }
+
+        .expenses-table th,
+        .expenses-table td {
+            padding: 0.5rem;
+        }
+
+        .description,
+        .actions {
+            display: none;
+        }
+
+        .expense-table tbody tr {
+            display: flex;
+            flex-direction: column;
+        }
+    }
+</style>
+{% endblock %}

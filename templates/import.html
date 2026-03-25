@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+
+{% block title %}Import Expenses — Spendly{% endblock %}
+
+{% block content %}
+
+<section class="auth-section">
+    <div class="auth-container">
+
+        <div class="auth-header">
+            <h1 class="auth-title">Import from Paytm</h1>
+            <p class="auth-subtitle">Bulk upload your transaction history</p>
+        </div>
+
+        <div class="auth-card">
+
+            {% if success %}
+            <!-- Success Message -->
+            <div class="import-success">
+                <div class="success-icon">✓</div>
+                <h2>Import Complete!</h2>
+                <p class="success-message">{{ summary }}</p>
+                <div class="import-stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Imported</span>
+                        <span class="stat-value">{{ imported }}</span>
+                    </div>
+                    {% if duplicates > 0 %}
+                    <div class="stat-item">
+                        <span class="stat-label">Duplicates (Skipped)</span>
+                        <span class="stat-value">{{ duplicates }}</span>
+                    </div>
+                    {% endif %}
+                    {% if failed > 0 %}
+                    <div class="stat-item alert">
+                        <span class="stat-label">Failed</span>
+                        <span class="stat-value">{{ failed }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                <a href="{{ url_for('profile') }}" class="btn-primary" style="margin-top: 1.5rem;">View Dashboard</a>
+            </div>
+
+            {% else %}
+
+            <!-- Error Message -->
+            {% if error %}
+            <div class="auth-error import-error">{{ error }}</div>
+            {% endif %}
+
+            <!-- Instructions -->
+            <div class="import-instructions">
+                <h3>How to Export from Paytm:</h3>
+                <ol>
+                    <li>Open the <strong>Paytm app</strong> or website</li>
+                    <li>Go to <strong>Account &rarr; Transactions</strong> or <strong>History</strong></li>
+                    <li>Select the date range you want to export</li>
+                    <li>Click <strong>Export as CSV</strong> or <strong>Download as Excel</strong></li>
+                    <li>Upload the CSV or Excel file below</li>
+                </ol>
+            </div>
+
+            <!-- File Upload Form -->
+            <form method="POST" enctype="multipart/form-data" class="import-form">
+                <div class="form-group">
+                    <label for="file">Select CSV File</label>
+                    <div class="file-input-wrapper">
+                        <input type="file" id="file" name="file" accept=".csv,.xlsx,.xls" required class="file-input"
+                            onchange="updateFileName(this)">
+                        <label for="file" class="file-label">
+                            <span class="file-icon">📎</span>
+                            <span class="file-text" id="fileName">Choose a file...</span>
+                        </label>
+                    </div>
+                    <p class="file-help">
+                        Supported formats: CSV, Excel (.xlsx, .xls)<br>
+                        Maximum file size: 16 MB<br>
+                        Tip: Export both CSV and Excel work equally well
+                    </p>
+                </div>
+
+                <button type="submit" class="btn-submit">Import Expenses</button>
+            </form>
+
+            <!-- Features -->
+            <div class="import-features">
+                <h4>What happens during import:</h4>
+                <ul>
+                    <li>✓ Automatically categorizes expenses (Bills, Food, Health, Transport)</li>
+                    <li>✓ Skips duplicate transactions to prevent double entries</li>
+                    <li>✓ Only imports completed transactions</li>
+                    <li>✓ Converts dates to your local format</li>
+                </ul>
+            </div>
+
+            <p class="auth-switch" style="margin-top: 1.5rem;">
+                <a href="{{ url_for('profile') }}" style="color: var(--accent); text-decoration: underline;">Back to
+                    Dashboard</a>
+            </p>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+</section>
+
+{% endblock %}
+
+{% block head %}
+<style>
+    .import-instructions {
+        background: var(--paper-warm);
+        padding: 1.5rem;
+        border-radius: var(--radius-md);
+        margin-bottom: 2rem;
+        border-left: 4px solid var(--accent);
+    }
+
+    .import-instructions h3 {
+        margin-top: 0;
+        color: var(--ink);
+        font-size: 1.1rem;
+        margin-bottom: 1rem;
+    }
+
+    .import-instructions ol {
+        margin: 0;
+        padding-left: 1.5rem;
+        color: var(--ink-muted);
+        line-height: 1.8;
+    }
+
+    .import-instructions li {
+        margin-bottom: 0.5rem;
+    }
+
+    .import-instructions strong {
+        color: var(--ink);
+        font-weight: 600;
+    }
+
+    .file-input-wrapper {
+        position: relative;
+        display: inline-block;
+        width: 100%;
+        margin-top: 0.5rem;
+    }
+
+    .file-input {
+        position: absolute;
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+
+    .file-label {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 2rem;
+        border: 2px dashed var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--paper);
+        cursor: pointer;
+        transition: all 0.2s;
+        text-align: center;
+        flex-direction: column;
+    }
+
+    .file-input:hover+.file-label {
+        border-color: var(--accent);
+        background: var(--accent-light);
+    }
+
+    .file-input:focus+.file-label {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-light);
+    }
+
+    .file-icon {
+        font-size: 2rem;
+    }
+
+    .file-text {
+        color: var(--ink);
+        font-weight: 500;
+    }
+
+    .file-help {
+        margin-top: 0.5rem;
+        font-size: 0.85rem;
+        color: var(--ink-muted);
+    }
+
+    .import-form {
+        margin-bottom: 2rem;
+    }
+
+    .import-features {
+        background: rgba(206, 176, 47, 0.05);
+        padding: 1.5rem;
+        border-radius: var(--radius-md);
+        margin-bottom: 1.5rem;
+    }
+
+    .import-features h4 {
+        margin-top: 0;
+        color: var(--ink);
+        font-size: 1rem;
+    }
+
+    .import-features ul {
+        margin: 0;
+        padding-left: 1.5rem;
+        color: var(--ink-muted);
+    }
+
+    .import-features li {
+        margin-bottom: 0.5rem;
+        line-height: 1.6;
+    }
+
+    .import-success {
+        text-align: center;
+        padding: 2rem;
+    }
+
+    .success-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 4rem;
+        height: 4rem;
+        background: rgba(76, 175, 80, 0.1);
+        border-radius: 50%;
+        color: #4caf50;
+        font-size: 2.5rem;
+        margin-bottom: 1rem;
+        font-weight: bold;
+    }
+
+    .import-success h2 {
+        color: var(--ink);
+        margin: 0 0 0.5rem 0;
+    }
+
+    .success-message {
+        color: var(--ink-muted);
+        margin-bottom: 1.5rem;
+        font-size: 1.05rem;
+    }
+
+    .import-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 1rem;
+        margin: 1.5rem 0;
+    }
+
+    .stat-item {
+        background: var(--paper-warm);
+        padding: 1rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+    }
+
+    .stat-item.alert {
+        background: rgba(255, 152, 0, 0.1);
+        border-color: #ff9800;
+    }
+
+    .stat-label {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--ink-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 0.5rem;
+    }
+
+    .stat-value {
+        display: block;
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: var(--accent);
+    }
+
+    .stat-item.alert .stat-value {
+        color: #ff9800;
+    }
+
+    .import-error {
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        font-family: 'Courier New', monospace;
+        font-size: 0.9rem;
+        line-height: 1.5;
+    }
+</style>
+{% endblock %}
