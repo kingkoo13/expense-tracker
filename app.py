@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, session, redirect, url_for
 from functools import wraps
 from datetime import datetime, timedelta
 import csv
+import os
 from io import StringIO, BytesIO
 from werkzeug.utils import secure_filename
 from openpyxl import load_workbook
@@ -14,7 +15,7 @@ from database.db import (
 )
 
 app = Flask(__name__)
-app.secret_key = 'spendly-secret-key-change-in-production'
+app.secret_key = os.environ.get('SECRET_KEY', 'spendly-secret-key-change-in-production')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
 
 ALLOWED_EXTENSIONS = {'csv', 'xlsx', 'xls'}
@@ -581,4 +582,6 @@ def import_expenses():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5001)
+    port = int(os.environ.get('PORT', 5001))
+    debug = os.environ.get('FLASK_ENV') == 'development'
+    app.run(debug=debug, port=port)
